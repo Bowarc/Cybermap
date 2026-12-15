@@ -239,7 +239,14 @@ async fn handle_request(
 
     for (chunk, pos) in new_chunks.into_iter() {
         // NOTE: Maybe don't write to disk empty chunks
-        // TODO: Add a way to not write to disk failed chunks (where the request failed)
+        // TODO, FIXME: Add a way to not write to disk failed chunks (where the request failed)
+        // The thing is that, a chunk *can* be empty without it being a bug
+        // But sometimes it is a bug
+        // soo
+        //
+        // Something that could help A LOT is, having a way to link chunks not found in cache (split_chunks_boxes) or (to_request_table)
+        // to optimized merged areas (optimized_request_boxes)
+        // We could then accurately mark some chunks as 'failed' or smthing
 
         // if chunk.is_empty() {
         //     debug!("Skipping empty chunk: {pos:?}");
