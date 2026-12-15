@@ -50,23 +50,29 @@ impl<T> Vec2D<T> {
             height,
         })
     }
+    #[inline]
     pub fn elems(&self) -> &[T] {
         &self.elems
     }
+    #[inline]
     pub fn width(&self) -> usize {
         self.width
     }
+    #[inline]
     pub fn height(&self) -> usize {
         self.height
     }
+    #[inline]
     pub fn len(&self) -> usize {
         self.width * self.height
     }
 
+    #[inline]
     pub fn index_from_xy(&self, x: usize, y: usize) -> u64 {
         (y * self.width + x) as u64
     }
 
+    #[inline]
     pub fn contains_xy(&self, x: usize, y: usize) -> bool {
         x < self.width && y < self.height
     }

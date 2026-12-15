@@ -74,8 +74,11 @@ pub fn parse_osm_json(json_value: serde_json::Value) -> Result<NWR, serde_json::
 
     let mut nwr = NWR::default();
 
+    let relation_count = split_data.relations.len();
+    let other_count = split_data.others.len();
+
     trace!(
-        "Split data has:{} nodes\n{} ways\n{} relations\n{} unknowns",
+        "Split data has:\n{} nodes\n{} ways\n{} relations\n{} unknowns",
         split_data.nodes.len(),
         split_data.ways.len(),
         split_data.relations.len(),
@@ -140,13 +143,15 @@ pub fn parse_osm_json(json_value: serde_json::Value) -> Result<NWR, serde_json::
         }
     }
 
-    trace!(
-        "Skipped {} relations, {} unknown elements\nGenerated NWR has {} nodes and {} ways",
-        split_data.relations.len(),
-        split_data.others.len(),
-        nwr.nodes.len(),
-        nwr.ways.len()
-    );
+    if relation_count != 0 || other_count != 0 {
+        trace!(
+            "Skipped {} relations, {} unknown elements\nGenerated NWR has {} nodes and {} ways",
+            split_data.relations.len(),
+            split_data.others.len(),
+            nwr.nodes.len(),
+            nwr.ways.len()
+        );
+    }
 
     Ok(nwr)
 }
