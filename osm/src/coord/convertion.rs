@@ -1,3 +1,5 @@
+use crate::coord::mercator::MercatorBox;
+
 use super::{
     geo::{GeoBox, GeoPoint},
     mercator::MercatorPoint,
@@ -35,6 +37,19 @@ pub fn geo_to_screen(
         x: screen_width * ((pt.lon() - area.min().lon()) / (area.max().lon() - area.min().lon())),
         y: screen_height
             * (1. - (pt.lat() - area.min().lat()) / (area.max().lat() - area.min().lat())),
+    }
+}
+
+// TODO, FIXME, make sure that function is right
+pub fn mercator_to_screen(
+    pt: &MercatorPoint,
+    area: &MercatorBox,
+    screen_width_px: f64,
+    screen_height_px: f64,
+) -> ScreenPoint {
+    ScreenPoint {
+        x: screen_width_px * ((pt.x() - area.min().x()) / (area.max().x() - area.min().x())),
+        y: screen_height_px * (1. - (pt.y() - area.min().y()) / (area.max().y() - area.min().y())),
     }
 }
 

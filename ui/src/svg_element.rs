@@ -6,10 +6,8 @@ use dioxus::{
 
 use osm::{
     coord::{
-        geo::{GeoBox, GeoPoint},
-        screen::ScreenPoint,
-    },
-    element::{NWR, OSMNode, OSMWay},
+        convertion, mercator::{MercatorBox, MercatorPoint}, screen::ScreenPoint,
+    }, element::MercatorNWR,
 };
 
 mod building;
@@ -65,6 +63,8 @@ impl SVGElement {
                     polyline {
                         points: points.iter().fold(String::new(), |mut s, (x, y)|{
                             use std::fmt::Write as _;
+                            // SAFETY: `write_str` cannot fail when used on a String
+                            // (outside oom errors which we can't catch in rust anyways)
                             s.write_str(&format!("{x},{y} ")).unwrap();
                             s
                         }),
@@ -79,17 +79,19 @@ impl SVGElement {
     }
 }
 
-pub fn generate_from_osm(svg_size: PixelsSize, bx: &GeoBox, nwr: &NWR) -> Vec<SVGElement> {
+pub fn generate_from_osm(svg_size: PixelsSize, area: &MercatorBox, nwr: &MercatorNWR) -> Vec<SVGElement> {
     // TODO: Use osm::coord::convertion::geo_to_screen
-    let map_pt = |pt: GeoPoint| -> ScreenPoint {
-        ScreenPoint {
-            x: svg_size.width * ((pt.lon() - bx.min().lon()) / (bx.max().lon() - bx.min().lon())),
-            y: svg_size.height
-                * (1. - (pt.lat() - bx.min().lat()) / (bx.max().lat() - bx.min().lat())),
-        }
+    let map_pt = |pt: &MercatorPoint| -> ScreenPoint {
+        // ScreenPoint {
+        //     x: svg_size.width * ((pt.lon() - bx.min().lon()) / (bx.max().lon() - bx.min().lon())),
+        //     y: svg_size.height
+        //         * (1. - (pt.lat() - bx.min().lat()) / (bx.max().lat() - bx.min().lat())),
+        // }
+
+        convertion::mercator_to_screen(pt, area, svg_size.width, svg_size.height)
     };
 
-    let scale_km = svg_size.width / bx.width_km(); // Used to scale real world sizes to the viewport
+    let scale_km = svg_size.width / area.width_km(); // Used to scale real world sizes to the viewport
     debug!("Scale km: {scale_km}");
 
     let mut shapes = Vec::new();

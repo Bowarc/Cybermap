@@ -57,6 +57,7 @@ pub struct OSMRelation;
 pub struct MercatorNWR {
     pub nodes: HashMap<u64, MercatorNode>,
     pub ways: HashMap<u64, MercatorWay>,
+    // relations ? No thank you
 }
 impl MercatorNWR {
     pub fn empty() -> Self {
@@ -64,6 +65,10 @@ impl MercatorNWR {
             nodes: HashMap::new(),
             ways: HashMap::new(),
         }
+    }
+
+    pub fn total_count(&self) -> usize {
+        self.nodes.len() + self.ways.len()
     }
 }
 

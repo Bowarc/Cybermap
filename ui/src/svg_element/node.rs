@@ -1,6 +1,5 @@
 use osm::{
-    coord::{geo::GeoPoint, screen::ScreenPoint},
-    element::OSMNode,
+    coord::{mercator::MercatorPoint, screen::ScreenPoint}, element::MercatorNode,
 };
 
 use crate::svg_element::SVGElement;
@@ -12,12 +11,12 @@ const TRAFICLIGHT_SIZE_KM: f64 = super::way::WAY_WIDTH_KM * 0.3;
 const TRAFICLIGHT_COLOR: &str = "rgba(255, 0, 0, 1)";
 
 pub fn gen_crosswalk(
-    node: &OSMNode,
+    node: &MercatorNode,
     nodes: &mut Vec<SVGElement>,
-    map_pt: impl Fn(GeoPoint) -> ScreenPoint,
+    map_pt: impl Fn(&MercatorPoint) -> ScreenPoint,
     scale_km: f64,
 ) {
-    let pos = map_pt(node.pos);
+    let pos = map_pt(&node.pos);
     let crosswalk_width_scaled = CROSSWALK_SIZE_KM * scale_km;
 
     nodes.push(SVGElement::Rect {
@@ -30,12 +29,12 @@ pub fn gen_crosswalk(
 }
 
 pub fn gen_traficlight(
-    node: &OSMNode,
+    node: &MercatorNode,
     nodes: &mut Vec<SVGElement>,
-    map_pt: impl Fn(GeoPoint) -> ScreenPoint,
+    map_pt: impl Fn(&MercatorPoint) -> ScreenPoint,
     scale_km: f64,
 ) {
-    let pos = map_pt(node.pos);
+    let pos = map_pt(&node.pos);
     let traficlight_width_scaled = TRAFICLIGHT_SIZE_KM * scale_km;
 
     nodes.push(SVGElement::Rect {

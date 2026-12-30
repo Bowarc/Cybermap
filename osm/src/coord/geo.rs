@@ -46,6 +46,9 @@ impl GeoPoint {
     pub fn lon(&self) -> f64 {
         self.lon
     }
+    pub fn to_mercator(&self) -> super::mercator::MercatorPoint {
+        super::convertion::geo_to_mercator(self)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, serde::Deserialize, serde::Serialize)]

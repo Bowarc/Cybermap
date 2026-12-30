@@ -1,14 +1,13 @@
 use super::SVGElement;
 use osm::{
-    coord::{geo::GeoPoint, screen::ScreenPoint},
-    element::OSMWay,
+    coord::{mercator::MercatorPoint, screen::ScreenPoint}, element::MercatorWay,
 };
 
 const BUILDING_BORDER_WIDTH_KM: f64 = 0.002;
 pub fn gen_building(
-    way: &OSMWay,
+    way: &MercatorWay,
     buildings: &mut Vec<SVGElement>,
-    map_pt: impl Fn(GeoPoint) -> ScreenPoint,
+    map_pt: impl Fn(&MercatorPoint) -> ScreenPoint,
     scale_km: f64,
 ) {
     // TODO Handle that
@@ -20,7 +19,7 @@ pub fn gen_building(
     let pts = way
         .nodes
         .iter()
-        .map(|node| map_pt(node.pos))
+        .map(|node| map_pt(&node.pos))
         .map(|pt| (pt.x as u32, pt.y as u32))
         .collect::<Vec<_>>();
 

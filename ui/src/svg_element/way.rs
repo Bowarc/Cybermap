@@ -1,6 +1,5 @@
 use osm::{
-    coord::{geo::GeoPoint, screen::ScreenPoint},
-    element::OSMWay,
+    coord::{mercator::MercatorPoint, screen::ScreenPoint}, element::MercatorWay,
 };
 
 use crate::svg_element::SVGElement;
@@ -20,9 +19,9 @@ const WAY_BORDER_WIDTH_KM: f64 = 0.002;
 // Currently they ignore each others and overlap
 // It's bad
 pub fn gen_way(
-    way: &OSMWay,
+    way: &MercatorWay,
     roads: &mut Vec<SVGElement>,
-    map_pt: impl Fn(GeoPoint) -> ScreenPoint,
+    map_pt: impl Fn(&MercatorPoint) -> ScreenPoint,
     scale_km: f64,
 ) {
     let mut outlines: [Vec<ScreenPoint>; 2] = Default::default();
@@ -40,8 +39,8 @@ pub fn gen_way(
             None => break,
         };
 
-        let last_pt = map_pt(last.pos);
-        let current_pt = map_pt(current.pos);
+        let last_pt = map_pt(&last.pos);
+        let current_pt = map_pt(&current.pos);
 
         let rotate_pt = |origin: &ScreenPoint, distance: f64, angle: f64| -> ScreenPoint {
             let pt = ScreenPoint::new(origin.x + distance, origin.y);
@@ -90,7 +89,7 @@ pub fn gen_way(
         points: way
             .nodes
             .iter()
-            .map(|node| map_pt(node.pos))
+            .map(|node| map_pt(&node.pos))
             .map(|pt| (pt.x as u32, pt.y as u32))
             .collect::<Vec<_>>(),
         width: way_width_scaled as u32,

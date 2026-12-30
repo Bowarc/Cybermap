@@ -13,7 +13,7 @@ async fn chunk_test() {
 
     let bx = serde_json::to_string(&GeoBox::from_center_and_size(
         GeoPoint::new(40.730610, -73.935242),
-        (0.15, 0.15), // 0.1, 0.1 panics with what I think to be convertion error
+        (0.10, 0.10),
     ))
     .unwrap();
     let fake_base = "https://localhost/";

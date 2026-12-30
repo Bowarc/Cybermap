@@ -1,13 +1,13 @@
 use osm::{
     coord::{
         convertion,
-        geo::{GeoBox, GeoPoint},
+        geo::GeoBox,
         mercator::{MercatorBox, MercatorPoint},
     },
-    element::{MercatorNWR, MercatorNode, MercatorWay, NWR},
+    element::{MercatorNWR, MercatorNode, MercatorWay},
 };
 use reqwest::{Client, StatusCode};
-use std::{collections::HashMap, rc::Rc, str::FromStr, sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 use tokio::sync::RwLock;
 use warp::{Filter, Rejection, Reply};
 
@@ -64,8 +64,8 @@ pub fn build_route() -> impl Filter<Extract = impl Reply, Error = Rejection> + C
     let api_pool = ServerPool::new(API_SERVERS, Duration::from_secs(1));
 
     let rate_limiter_config = warp_rate_limit::RateLimitConfig {
-        max_requests: 4,
-        window: Duration::from_secs(10),
+        max_requests: 2,
+        window: Duration::from_secs(1),
         retry_after_format: warp_rate_limit::RetryAfterFormat::HttpDate,
         ip_header: "X-Forwarded-For".to_owned(),
     };
@@ -124,7 +124,7 @@ impl warp::reject::Reject for OSMProxyRejection {}
 /// We internally work in mercator coordinates, but OSM works in Geo coordinates,
 /// WE do the translation and use geo ONLY when interacting with OSM.
 async fn handle_request(
-    data_query: GeoBox,
+    data_query: MercatorBox,
     _rli: warp_rate_limit::RateLimitInfo,
     client: Client,
     cache: Arc<RwLock<Box<dyn Cache>>>,
@@ -136,9 +136,9 @@ async fn handle_request(
 
     debug!("Got chunk request");
 
-    let mbox = data_query.to_mercator();
+    let mbox = data_query;
     let split_chunks_boxes = split_mercatorbox(&mbox);
-    debug!("Split box: {split_chunks_boxes:?}");
+    // debug!("Split box: {split_chunks_boxes:?}");
     let cache_read = cache.read().await;
 
     let mut chunks =
@@ -337,7 +337,7 @@ fn greedy_chunk(
     debug!("Greedy chunk start, got {} chunks", chunk_rects.len());
 
     loop {
-        debug!("Searching for starting point in: {chunks_to_request:?}");
+        // debug!("Searching for starting point in: {chunks_to_request:?}");
         // find a starting point
         //
         // Theses are inclusive
@@ -721,6 +721,7 @@ fn split_mercatorbox_test() {
 
 #[test]
 fn split_mercatorbox_visualisation() {
+    use osm::coord::geo::GeoPoint;
     let bx = GeoBox::from_center_and_size(GeoPoint::new(10., 10.), (0.5, 0.5));
 
     let mbx = bx.to_mercator();

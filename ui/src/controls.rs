@@ -14,7 +14,7 @@ use dioxus::{
 
 const CONTROLS_CSS: Asset = asset!("/assets/controls.css");
 
-pub const RANGE_KM_SLIDER_RANGE: std::ops::Range<f64> = (0.1)..3.;
+pub const RANGE_KM_SLIDER_RANGE: std::ops::Range<f64> = (0.1)..7.;
 
 #[component]
 pub fn Controls(
@@ -56,7 +56,7 @@ pub fn Controls(
                 "Svg map size: {screen_size_str}",
                 br {}
 
-                "Zoom: "
+                "Zoom: {osm_data_signal_bundle.range_km()}"
                 br{}
                 input {
                     id: "km_range_input",

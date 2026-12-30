@@ -21,6 +21,8 @@ fi
 
 print_exec "dx $cargo_action -p mobile --$dx_target_os --target $cargo_target_triple $cargo_profile"
 
+echo "Done building"
+
 # If you're not building, your adventure stops here
 if [[ $cargo_action != "build" ]] then
   exit 0

@@ -99,6 +99,17 @@ impl MercatorBox {
     pub fn height(&self) -> f64 {
         self.max.y - self.min.y
     }
+
+    pub fn width_km(&self) -> f64 {
+        // FIXME, change that asap, this is ugly af
+        self.to_geo().width_km()
+    }
+    pub fn height_km(&self) -> f64 {
+        
+        // FIXME, change that asap, this is ugly af
+        self.to_geo().height_km()
+    }
+
     pub fn topleft(&self) -> MercatorPoint {
         MercatorPoint {
             x: self.min.x,

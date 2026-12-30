@@ -298,7 +298,7 @@ pub fn split_new_data(
             ways: chunk_ways,
             // non_truncated_ways: chunk_truncated_ways,
         };
-        debug!("Chunk: {chunk:?}");
+        // debug!("Chunk: {chunk:?}");
         new_chunks.push((chunk, (x, y)));
     }
     new_chunks

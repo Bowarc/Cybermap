@@ -3,11 +3,11 @@ use warp::Filter;
 #[macro_use]
 extern crate log;
 
+mod api_server;
+mod cache;
 mod chunk_proxy;
 mod osm_proxy;
 mod rejection;
-mod cache;
-mod api_server;
 mod vec2d;
 
 const ADDR: std::net::SocketAddr = std::net::SocketAddr::V4(std::net::SocketAddrV4::new(
@@ -17,14 +17,23 @@ const ADDR: std::net::SocketAddr = std::net::SocketAddr::V4(std::net::SocketAddr
 
 #[tokio::main]
 async fn main() {
-    logger::init(
+    logger::init([
         logger::Config::default()
             .output(logger::Output::Stdout)
             .filter("warp", log::LevelFilter::Debug)
             .filter("hyper_util", log::LevelFilter::Warn)
             .filter("reqwest", log::LevelFilter::Warn)
             .colored(true),
-    );
+        logger::Config::default()
+            .output(logger::Output::new_timed_file(
+                "./logs/server.log",
+                std::time::Duration::from_hours(1),
+            ))
+            .filter("warp", log::LevelFilter::Debug)
+            .filter("hyper_util", log::LevelFilter::Warn)
+            .filter("reqwest", log::LevelFilter::Warn)
+            .colored(true),
+    ]);
 
     trace!(
         "\n╭{line}╮\n│{message:^30}│\n╰{line}╯",
@@ -52,7 +61,7 @@ async fn main() {
     warp::serve(
         proxy_route
             .or(chunk_proxy_route)
-            // .or(file_server)
+            .or(file_server)
             .recover(rejection::unknown),
     )
     .run(ADDR)

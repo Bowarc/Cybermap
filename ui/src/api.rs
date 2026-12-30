@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use dioxus::prelude::{debug, error};
-use osm::{coord::geo::GeoBox, element::NWR};
+use osm::{coord::mercator::MercatorBox, element::MercatorNWR};
 use reqwest::{Client, StatusCode};
 
 pub enum QueryError {
@@ -10,11 +10,15 @@ pub enum QueryError {
     API(StatusCode),
 }
 
-pub async fn query_with_retries(geobox: GeoBox, url: &str, max_retries: u8) -> Option<NWR> {
+pub async fn query_with_retries(
+    area: MercatorBox,
+    url: &str,
+    max_retries: u8,
+) -> Option<MercatorNWR> {
     let mut current_try = 0;
 
     while current_try < max_retries {
-        match query(geobox, url).await {
+        match query(area, url).await {
             Ok(data) => return Some(data),
             Err(QueryError::Reqwest(e)) => {
                 error!("Overpass api request failled due to: {e}");
@@ -35,54 +39,20 @@ pub async fn query_with_retries(geobox: GeoBox, url: &str, max_retries: u8) -> O
     None
 }
 
-pub async fn query(geobox: GeoBox, url: &str) -> Result<NWR, QueryError> {
-    let query = format!(
-        r#"
-        [out:json][timeout:360][bbox:{},{},{},{}];
-        (
-            way
-            ['name']
-            ['highway']
-            ['highway' !~ 'path']
-            ['highway' !~ 'steps']
-            ['highway' !~ 'motorway']
-            ['highway' !~ 'motorway_link']
-            ['highway' !~ 'raceway']
-            ['highway' !~ 'bridleway']
-            ['highway' !~ 'proposed']
-            ['highway' !~ 'construction']
-            ['highway' !~ 'elevator']
-            ['highway' !~ 'bus_guideway']
-            ['highway' !~ 'footway']
-            ['highway' !~ 'cycleway']
-            ['foot' !~ 'no']
-            ['access' !~ 'private']
-            ['access' !~ 'no'];
-        );
-        (._;>;);
-        out;
-        (
-            way["building"];
-        );
-        (._;>;);
-        out;
-        "#,
-        geobox.min().lat(),
-        geobox.min().lon(),
-        geobox.max().lat(),
-        geobox.max().lon()
-    );
-
+pub async fn query(area: MercatorBox, base_url: &str) -> Result<MercatorNWR, QueryError> {
     let client = Client::new();
 
-    debug!("Query: {query:?}");
+    let json_area = serde_json::to_string(&area).map_err(QueryError::SerdeJson)?;
+    let mut url = reqwest::Url::parse(base_url).unwrap();
+    url.query_pairs_mut().append_pair("inner", &json_area);
+
+    debug!("Requesting: {url}");
 
     let json_value = {
         let request = client
             .get(url)
             .timeout(Duration::from_secs_f32(10.))
-            .header("cybermap", "8b3d00bf-b0cc-4a7d-b389-9c0e9d0688f8")
-            .query(&[("data", query)]);
+            .header("cybermap", "8b3d00bf-b0cc-4a7d-b389-9c0e9d0688f8");
 
         debug!("Sending: {request:?}");
 
@@ -110,5 +80,5 @@ pub async fn query(geobox: GeoBox, url: &str) -> Result<NWR, QueryError> {
         }
     };
 
-    osm::parsing::parse_osm_json(json_value).map_err(QueryError::SerdeJson)
+    serde_json::from_value(json_value).map_err(QueryError::SerdeJson)
 }

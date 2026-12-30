@@ -15,15 +15,15 @@ pub fn SvgMap(controls_open: Signal<bool>, osm_data_signal_bundle: crate::map::O
     let mut mouse_pos = use_signal(|| (0., 0.));
 
     if let Some(size) = svg_dimensions()
-        && let Some((geobox, nwr)) = osm_data_signal_bundle.osm_data()
+        && let Some((area, nwr)) = osm_data_signal_bundle.osm_data()
     {
         debug!(
             "OSMData size: {} for a box of {}x{} km",
             nwr.total_count(),
-            geobox.width_km(),
-            geobox.height_km()
+            0, // FIXME geobox.width_km(),
+            0 // FIXME geobox.height_km()
         );
-        shapes.set(crate::svg_element::generate_from_osm(size, &geobox, &nwr));
+        shapes.set(crate::svg_element::generate_from_osm(size, &area, &nwr));
     }
 
     debug!("Map svg render");
