@@ -17,23 +17,28 @@ const ADDR: std::net::SocketAddr = std::net::SocketAddr::V4(std::net::SocketAddr
 
 #[tokio::main]
 async fn main() {
-    logger::init([
+    logger::init({
+        use log::LevelFilter;
+        let filters = [
+            ("warp", LevelFilter::Debug),
+            ("hyper_util", log::LevelFilter::Warn),
+            ("reqwest", log::LevelFilter::Warn),
+            ("h2", LevelFilter::Warn)
+            
+        ];
+        [
         logger::Config::default()
             .output(logger::Output::Stdout)
-            .filter("warp", log::LevelFilter::Debug)
-            .filter("hyper_util", log::LevelFilter::Warn)
-            .filter("reqwest", log::LevelFilter::Warn)
+            .filters(&filters)
             .colored(true),
         logger::Config::default()
             .output(logger::Output::new_timed_file(
                 "./logs/server.log",
                 std::time::Duration::from_hours(1),
             ))
-            .filter("warp", log::LevelFilter::Debug)
-            .filter("hyper_util", log::LevelFilter::Warn)
-            .filter("reqwest", log::LevelFilter::Warn)
+            .filters(&filters)
             .colored(true),
-    ]);
+    ]});
 
     trace!(
         "\n╭{line}╮\n│{message:^30}│\n╰{line}╯",

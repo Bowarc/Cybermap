@@ -215,21 +215,19 @@ async fn handle_request(
     );
 
     // Request the areas
-    let (new_nodes, new_ways) =
-        request::reques_areas(&optimized_request_boxes, api_server_pool).await;
+    let new_nwr = request::reques_areas(optimized_request_boxes, api_server_pool).await;
 
-    debug!(
-        "Got {} new nodes: {new_nodes:?}\n and {} new ways: {new_ways:?}",
-        new_nodes.len(),
-        new_ways.len()
-    );
+    // debug!(
+    //     "Got {} new nodes: {new_nodes:?}\n and {} new ways: {new_ways:?}",
+    //     new_nodes.len(),
+    //     new_ways.len()
+    // );
 
     // STATE: We got the data, let's put it back into the corresponding chunks
     // (Also, it is causing a BUG rn, and a requested way is not picked up by its chunk and the chunk is staying empty)
     debug!("Putting back data into original chunks..");
 
-    let new_chunks =
-        request::split_new_data(split_chunks_boxes, to_request_table, new_nodes, new_ways);
+    let new_chunks = request::split_new_data(split_chunks_boxes, to_request_table, new_nwr);
 
     debug!("Writing to disk");
     // Write the new chunks to disk
@@ -264,7 +262,7 @@ async fn handle_request(
         // Ig because we don't want to write non-new chunks ?
         // There has to be a better solution
         if let Some(replaced) = chunks.insert(pos, chunk) {
-            warn!(
+            error!(
                 "A new chunk somehow replaced one that was already saved. (Pos: {pos:?}, old chunk: {replaced:?})"
             );
         }
@@ -272,8 +270,9 @@ async fn handle_request(
     drop(cache_write);
 
     // todo!("Group the chunk grid (now full unless errors) into a big NWR");
-
+    debug!("Merging back the chunks");
     let mercator_nwr = merge_mercator_chunks(chunks);
+    debug!("Sending back the data");
 
     // todo!("Send back over the wire");
     let mercator_nwr_json = serde_json::to_string(&mercator_nwr).unwrap();
@@ -368,7 +367,7 @@ fn greedy_chunk(
 
         debug!("Found start point in: {start_x}, {start_y}");
 
-        debug!("Searching for end point in: {chunks_to_request:?}");
+        // debug!("Searching for end point in: {chunks_to_request:?}");
         // Find an end point
         //
         // Inclusive too
@@ -399,10 +398,10 @@ fn greedy_chunk(
 
                 // If there is any chunk not marked for request in the new row, abort
                 if (start_x..=end_x).any(|x| {
-                    debug!(
-                        "[Y] Checking for {x}, {current_y}: {:?}",
-                        chunks_to_request.get(x, current_y)
-                    );
+                    // debug!(
+                    //     "[Y] Checking for {x}, {current_y}: {:?}",
+                    //     chunks_to_request.get(x, current_y)
+                    // );
 
                     chunks_to_request.get(x, current_y) != Some(&true)
                 }) {

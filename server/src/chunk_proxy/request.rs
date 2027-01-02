@@ -2,8 +2,9 @@ use std::{collections::HashMap, str::FromStr, sync::Arc, time::Duration};
 
 use osm::{
     coord::{convertion, geo::GeoBox, mercator::MercatorBox},
-    element::{MercatorNode, MercatorWay, NWR},
+    element::{MercatorNWR, MercatorNode, MercatorWay, NWR},
 };
+use tokio::task::JoinHandle;
 
 use super::{OSMProxyRejection, chunk::Chunk};
 use crate::{api_server::ServerPool, vec2d::Vec2D};
@@ -11,38 +12,42 @@ use crate::{api_server::ServerPool, vec2d::Vec2D};
 const USER_AGENT: &str = "CybermapTests/0.1.0 (linux; x86_64)";
 
 pub async fn reques_areas(
-    areas_to_request: &[MercatorBox],
+    areas_to_request: Vec<MercatorBox>,
     api_server_pool: ServerPool,
-) -> (
-    std::collections::HashMap<u64, osm::element::MercatorNode>,
-    std::collections::HashMap<u64, osm::element::MercatorWay>,
-) {
-    // NOTE: This should probably hold mercator data directly instead of converting below
-    let mut new_data: NWR = NWR::default();
-    for (i, chunk_rect) in areas_to_request.iter().enumerate() {
-        // NOTE: Would be nice to request a bit more than necessary in order to not miss any data (geo -> mercator error)
-        // like 5% ?
-        debug!("Requesting data for chunk n°{}. ({chunk_rect:?})", i + 1);
-        let gbox = chunk_rect.to_geo();
-        let api_url = match api_server_pool.find_one_ready().await {
-            Some(url) => url,
-            None => {
-                warn!(
-                    "Failed to find a ready api url, skipping new chunk fetch after: {i} requests"
-                );
-                break;
-            }
-        };
+) -> MercatorNWR {
+    let mut handles: Vec<JoinHandle<Result<SingleAreaRequestOutput, SingleAreaRequestError>>> =
+        Vec::with_capacity(areas_to_request.len());
 
-        // Request data for the chunk
-        let data = match request_area_with_url(gbox, api_url).await {
-            Ok(data) => data,
+    for (i, area) in areas_to_request.into_iter().enumerate() {
+        handles.push(tokio::spawn(request_area_single(
+            area,
+            i,
+            api_server_pool.clone(),
+        )));
+    }
+
+    // NOTE: This should probably hold mercator data directly instead of converting below
+    let mut new_data = MercatorNWR::empty();
+
+    for (i, handle) in handles.into_iter().enumerate() {
+        let task_result = match handle.await {
+            Ok(res) => res,
             Err(e) => {
-                error!("Failed to request geobox {i}: {gbox:?} due to: {e}");
+                error!(
+                    "Failed to receive the result of the area request task N°{} due to: {e}",
+                    i + 1
+                );
                 continue;
             }
         };
 
+        let (api_used, data) = match task_result {
+            Ok(SingleAreaRequestOutput { api_used, data }) => (api_used, data),
+            Err(e) => {
+                error!("Requesting area N°{} failed due to: {e:?}", i + 1);
+                continue;
+            }
+        };
         for (key, node) in data.nodes.into_iter() {
             if new_data.nodes.contains_key(&key) {
                 warn!("New NWR already contains the node:\nKey: {key}\nData: {node:?}");
@@ -81,47 +86,105 @@ pub async fn reques_areas(
         // TODO: relations ?
     }
 
-    // STATE: We have a lot of geo data, but we work in mercator coordinates
-    debug!("Done, converting OSM data to mercator..");
-    let new_nodes = new_data
-        .nodes
-        .into_iter()
-        .map(|(id, node)| {
-            (
-                id,
-                MercatorNode {
-                    osm_id: id,
-                    pos: convertion::geo_to_mercator(&node.pos),
-                    tags: node.tags,
-                },
-            )
-        })
-        .collect::<HashMap<u64, MercatorNode>>();
-    let new_ways = new_data
-        .ways
-        .into_iter()
-        .map(|(id, way)| {
-            (
-                id,
-                MercatorWay {
-                    osm_id: id,
-                    nodes: way
-                        .nodes
-                        .iter()
-                        .map(|osm_node| MercatorNode {
-                            osm_id: osm_node.osm_id,
-                            pos: convertion::geo_to_mercator(&osm_node.pos),
-                            // FIXME: I don't like this clone, but nodes is an Arc, which i can't move out of
-                            tags: osm_node.tags.clone(),
-                        })
-                        .collect(),
-                    tags: way.tags,
-                },
-            )
-        })
-        .collect::<HashMap<u64, MercatorWay>>();
+    new_data
+}
 
-    (new_nodes, new_ways)
+// Please change the name I hate it
+struct SingleAreaRequestOutput {
+    api_used: Arc<str>,
+    data: MercatorNWR,
+}
+
+#[derive(Debug, Clone)]
+enum SingleAreaRequestError {
+    NoApiAvailable,
+    RequestFailed(String),
+}
+
+// NOTE: Not a big fan of this function, rethink that
+// Idk why, but it feels weird, output is weird
+async fn request_area_single(
+    area: MercatorBox,
+    area_index: usize,
+    api_server_pool: ServerPool,
+    // TODO: Make real error types
+) -> Result<SingleAreaRequestOutput, SingleAreaRequestError> {
+    const MAX_WAIT_TIME: Duration = Duration::from_secs(3);
+
+    let api_url = {
+        let start_time = std::time::Instant::now();
+        loop {
+            match api_server_pool.find_one_ready().await {
+                Some(url) => break url,
+                None => {
+                    if start_time.elapsed() > MAX_WAIT_TIME {
+                        warn!(
+                            "Failed to find a ready api url, skipping request for area N°{area_index}"
+                        );
+                        return Err(SingleAreaRequestError::NoApiAvailable);
+                    }
+                }
+            }
+        }
+    };
+    // NOTE: Would be nice to request a bit more than necessary in order to not miss any data (geo -> mercator error)
+    // like 5% ?
+    debug!("Requesting data for chunk n°{}. ({area:?})", area_index + 1);
+    let gbox = area.to_geo();
+    // Request data for the chunk
+    let data = request_area_with_url(gbox, api_url.clone())
+        .await
+        .map_err(|e| {
+            error!("Failed to request geobox {area_index}: {gbox:?} due to: {e}");
+            SingleAreaRequestError::RequestFailed(e)
+        })?;
+
+    debug!("Done, converting OSM data to mercator..");
+    let mercator_data = MercatorNWR {
+        nodes: data
+            .nodes
+            .into_iter()
+            .map(|(id, node)| {
+                (
+                    id,
+                    MercatorNode {
+                        osm_id: id,
+                        pos: convertion::geo_to_mercator(&node.pos),
+                        tags: node.tags,
+                    },
+                )
+            })
+            .collect(),
+
+        ways: data
+            .ways
+            .into_iter()
+            .map(|(id, way)| {
+                (
+                    id,
+                    MercatorWay {
+                        osm_id: id,
+                        nodes: way
+                            .nodes
+                            .iter()
+                            .map(|osm_node| MercatorNode {
+                                osm_id: osm_node.osm_id,
+                                pos: convertion::geo_to_mercator(&osm_node.pos),
+                                // FIXME: I don't like this clone, but nodes is an Arc, which i can't move out of
+                                tags: osm_node.tags.clone(),
+                            })
+                            .collect(),
+                        tags: way.tags,
+                    },
+                )
+            })
+            .collect(),
+    };
+
+    Ok(SingleAreaRequestOutput {
+        api_used: api_url,
+        data: mercator_data,
+    })
 }
 
 pub async fn request_area_with_url(gbox: GeoBox, api_url: Arc<str>) -> Result<NWR, String> {
@@ -229,8 +292,7 @@ out;"#,
 pub fn split_new_data(
     split_chunks_boxes: Vec2D<MercatorBox>,
     to_request_table: Vec2D<bool>,
-    new_nodes: std::collections::HashMap<u64, osm::element::MercatorNode>,
-    new_ways: std::collections::HashMap<u64, osm::element::MercatorWay>,
+    new_nwr: MercatorNWR,
 ) -> std::vec::Vec<(Chunk, (usize, usize))> {
     assert_eq!(
         split_chunks_boxes.len(),
@@ -246,17 +308,17 @@ pub fn split_new_data(
         // Keep only chunks that had their area requested, we're not gonna update existing chunks here
         .filter(|(x, y)| matches!(to_request_table.get(*x, *y), Some(&true)))
     {
-        debug!("Trying to fill chunk {x}, {y}");
+        // debug!("Trying to fill chunk {x}, {y}");
         let chunk_rect = split_chunks_boxes.get(x, y).unwrap();
 
-        let chunk_nodes = new_nodes
+        let chunk_nodes = new_nwr.nodes
             .iter()
             .filter(|(_, node)| chunk_rect.contains_point(&node.pos))
             .map(|(id, node)| (*id, node.clone()))
             .collect::<HashMap<u64, MercatorNode>>();
 
         // Any way that contains at least one node in the chunk
-        let chunk_ways = new_ways
+        let chunk_ways = new_nwr.ways
             .iter()
             .filter(|(_, way)| {
                 way.nodes
